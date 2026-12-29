@@ -1,0 +1,52 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Tienda emergencia</title>
+<link rel=manifest href=manifest.json><meta name=theme-color content="#121a35">
+<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui;background:#eef1f6}header{background:#121a35;color:#fff;padding:12px}
+.c{background:#fff;margin:8px;padding:12px;border-radius:14px}input,select,button{font-size:17px;padding:11px;border-radius:10px;border:1px solid #ccd;margin:3px 0;width:100%}
+button{background:#2f55d4;color:#fff;border:0;font-weight:600}.f{padding:11px 2px;border-bottom:1px solid #eee}video{width:100%}</style>
+<header><b>🏪 MI TIENDA · sin PC</b><div id=info></div></header>
+<div class=c><input id=bus placeholder="🔍 Producto o código" oninput=buscar()><div id=res></div><button onclick=camara()>📷 Escanear</button><video id=v playsinline muted hidden></video></div>
+<div class=c><b>Carrito</b><div id=car></div><h2 id=tot></h2>
+<select id=tipo><option value=CONTADO>Efectivo</option><option value=TRANSFERENCIA>Transferencia</option><option value=CREDITO>Fío</option></select>
+<input id=cli list=nombres placeholder="Cliente (fío o abono)"><datalist id=nombres></datalist>
+<button onclick=cobrar() style="background:#10926a">✔ Cobrar</button>
+<button onclick=abonar()>💵 Abono de este cliente</button></div>
+<div class=c>Cargar productos (catalogo_telefono.json)<input type=file id=arch accept=.json onchange=cargar(this)>
+<button onclick=enviar() style="background:#7048e8">📤 Enviar movimientos a la PC</button>
+<button onclick=borrar() style="background:#c92a2a">La PC ya los importó: borrar</button></div>
+<script>
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+const $=i=>document.getElementById(i),din=n=>'$'+n.toFixed(2),r2=n=>Math.round((n+1e-9)*100)/100,CLAVE='tienda';
+let D=JSON.parse(localStorage.getItem(CLAVE)||'{"productos":[],"deudas":{},"mov":[]}'),car=[];
+const guarda=()=>localStorage.setItem(CLAVE,JSON.stringify(D)),id=()=>'MOV-'+Date.now().toString(36).toUpperCase(),
+ahora=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,19)},num=t=>parseFloat(String(t).replace('$','').replace(',','.'));
+function estado(){info.textContent=D.productos.length+' productos · '+D.mov.length+' movimientos pendientes · datos del '+(D.fecha||'—');
+nombres.innerHTML='';Object.keys(D.deudas).forEach(n=>nombres.append(new Option(n)))}
+function fila(t,fn){const e=document.createElement('div');e.className='f';e.textContent=t;e.onclick=fn;return e}
+function buscar(){res.textContent='';const t=bus.value.trim().toUpperCase();if(t.length<2)return;
+D.productos.filter(p=>(p.nombre+' '+p.codigo+' '+p.barras).toUpperCase().includes(t)).slice(0,6).forEach(p=>res.append(fila(p.nombre+' · '+din(p.precio)+' · hay '+p.stock,()=>elegir(p))))}
+function elegir(p){const t=prompt(p.nombre+'\nCantidad (2, 0.5), valor ($0.40)\no pérdida (p 2)','1');if(t===null)return;res.textContent='';bus.value='';
+if(/^p/i.test(t)){const c=num(t.slice(1));if(!(c>0&&c<=p.stock))return alert('Cantidad no válida');const m=prompt('Motivo de la pérdida','Maduro');if(!m)return;
+p.stock=Math.round((p.stock-c)*1000)/1000;D.mov.push({id:id(),t:'perdida',fecha:ahora(),producto:p.id,cantidad:c,motivo:m});guarda();estado();return}
+const n=num(t),valor=t.trim().startsWith('$');if(!(n>0)||!p.precio)return alert('Valor no válido');
+const cant=valor?Math.round(n/p.precio*1000)/1000:n;if(cant>p.stock)return alert('Solo hay '+p.stock);
+car.push({p,cant,sub:valor?r2(n):r2(n*p.precio)});pintar()}
+const total=()=>r2(car.reduce((s,i)=>s+i.sub,0));
+function pintar(){$('car').textContent='';car.forEach((i,n)=>$('car').append(fila(i.cant+' × '+i.p.nombre+' = '+din(i.sub)+'  ✕',()=>{car.splice(n,1);pintar()})));tot.textContent='Total '+din(total())}
+function cobrar(){const t=total(),c=cli.value.trim().toUpperCase();if(!car.length)return;if(tipo.value=='CREDITO'&&!c)return alert('Escribe el cliente');
+let ref='',msg='¿Cobrar '+din(t)+'?';if(tipo.value=='TRANSFERENCIA'){ref=prompt('N.º de transferencia');if(!ref)return}
+if(!confirm(msg))return;D.mov.push({id:id(),t:'venta',fecha:ahora(),tipo:tipo.value,cliente:tipo.value=='CREDITO'?c:'',referencia:ref,items:car.map(i=>({producto:i.p.id,cantidad:i.cant,precio:i.p.precio,sub:i.sub}))});
+car.forEach(i=>i.p.stock=Math.round((i.p.stock-i.cant)*1000)/1000);if(tipo.value=='CREDITO')D.deudas[c]=r2((D.deudas[c]||0)+t);car=[];cli.value='';guarda();pintar();estado();alert('Venta guardada')}
+function abonar(){const c=cli.value.trim().toUpperCase(),debe=D.deudas[c];if(!debe)return alert('Ese cliente no tiene deuda');
+const m=num(prompt(c+' debe '+din(debe)+'\nMonto (efectivo)',debe.toFixed(2))||'');if(!(m>0&&m<=debe+.001))return alert('Monto no válido');
+D.deudas[c]=r2(debe-m);D.mov.push({id:id(),t:'abono',fecha:ahora(),cliente:c,monto:m});guarda();estado();alert('Abono guardado. Debe '+din(D.deudas[c]))}
+async function cargar(e){if(D.mov.length){alert('Primero envía e importa los movimientos pendientes');e.value='';return}
+try{const j=JSON.parse(await e.files[0].text());if(!j.productos)throw 0;D={...j,mov:[]};car=[];guarda();pintar();estado();alert('Productos cargados')}catch(x){alert('Archivo no válido')}e.value=''}
+async function enviar(){if(!D.mov.length)return alert('No hay movimientos');const f=new File([JSON.stringify(D.mov)],'movimientos_telefono.json',{type:'text/plain'});
+if(navigator.canShare&&navigator.canShare({files:[f]}))try{await navigator.share({files:[f]});return}catch(x){}
+const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}
+function borrar(){if(confirm('¿Seguro que la PC ya los importó? Se borrarán.')){D.mov=[];guarda();estado()}}
+async function camara(){if(!('BarcodeDetector'in window))return alert('Usa Chrome actualizado');v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});v.hidden=false;await v.play();
+const d=new BarcodeDetector(),t=setInterval(async()=>{const r=await d.detect(v);if(!r.length)return;clearInterval(t);v.srcObject.getTracks().forEach(k=>k.stop());v.hidden=true;navigator.vibrate(120);
+const x=r[0].rawValue,p=D.productos.find(p=>p.barras==x||p.codigo==x);p?elegir(p):alert(x+': no registrado')},300)}
+estado();pintar();
+</script>
