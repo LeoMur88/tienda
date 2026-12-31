@@ -12,7 +12,7 @@ button{background:#2f55d4;color:#fff;border:0;font-weight:600}.f{padding:11px 2p
 <button onclick=abonar()>💵 Abono de este cliente</button></div>
 <div class=c>Cargar productos (catalogo_telefono.json)<input type=file id=arch accept=.json onchange=cargar(this)>
 <button onclick=enviar() style="background:#7048e8">📤 Enviar movimientos a la PC</button>
-<button onclick="nv.showModal()">➕ Producto nuevo</button><button onclick=excel()>📊 Guardar Excel en Descargas</button><button onclick=borrar() style="background:#c92a2a">La PC ya los importó: borrar</button></div>
+<button onclick="nuevo()">➕ Producto nuevo</button><button onclick=excel()>📊 Guardar Excel (elegir carpeta)</button><button onclick=borrar() style="background:#c92a2a">La PC ya los importó: borrar</button></div>
 <dialog id=dlg style="width:92%;border:0;border-radius:16px"><b id=dn></b><p id=dd></p>
 <select id=modo onchange="q.value=this.value=='v'?'':'1'"><option value=c>Por cantidad (unidades o libras)</option><option value=v>Por valor en dinero ($)</option><option value=p>Por paquete</option></select>
 <input id=q inputmode=decimal><button onclick=aceptar() style="background:#10926a">Agregar al carrito</button>
@@ -23,7 +23,8 @@ button{background:#2f55d4;color:#fff;border:0;font-weight:600}.f{padding:11px 2p
 <dialog id=pago style="width:92%;border:0;border-radius:16px"><h3 id=pt></h3><div id=ef><input id=rec inputmode=decimal placeholder="Dinero recibido (vacío = exacto)" oninput=vuelto()><h2 id=cam></h2></div>
 <div id=tr><input id=ref placeholder="N.º de transferencia">Foto del comprobante<input id=foto type=file accept=image/* capture=environment></div>
 <button onclick=confirmar() style="background:#10926a">✔ Confirmar</button><button onclick=pago.close() style="background:#667">Cancelar</button></dialog>
-<dialog id=nv style="width:92%;border:0;border-radius:16px"><b>Producto nuevo</b><input id=nn placeholder=Nombre><input id=nb placeholder="Código de barras (opcional)"><input id=np inputmode=decimal placeholder="Precio de venta"><input id=nc inputmode=decimal placeholder="Costo (opcional)"><input id=nk inputmode=decimal placeholder=Cantidad>Caducidad<input id=nd type=date>
+<dialog id=seguir style="width:92%;border:0;border-radius:16px"><button onclick=guardarYBorrar()>💾 Guardar copia y continuar</button><button onclick=seguir.close() style="background:#667">Cancelar</button></dialog>
+<dialog id=nv style="width:92%;border:0;border-radius:16px"><b>Producto nuevo</b><input id=nn placeholder=Nombre><input id=nb placeholder="Código de barras (opcional)"><button onclick=leerNuevo()>📷 Escanear código</button><video id=nvv playsinline muted hidden style="width:100%;max-height:180px;object-fit:cover"></video><input id=np inputmode=decimal placeholder="Precio de venta"><input id=nc inputmode=decimal placeholder="Costo (opcional)"><input id=nk inputmode=decimal placeholder=Cantidad>Caducidad<input id=nd type=date>
 <button onclick=crear()>Guardar</button><button onclick=nv.close() style="background:#667">Cancelar</button></dialog>
 <script>
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
@@ -62,9 +63,12 @@ car.forEach(i=>i.p.stock=r3(i.p.stock-i.cant));if(tp=='CREDITO')D.deudas[c]=r2((
 async function reducir(f){const i=await createImageBitmap(f),k=Math.min(1,1200/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.7)}
 function bajar(nombre,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nombre;a.click()}
 const r3=n=>Math.round(n*1000)/1000,sello=()=>ahora().replace(/[:T]/g,'-');
+async function guardarArchivo(nombre,blob){if(window.showSaveFilePicker){try{const h=await showSaveFilePicker({suggestedName:nombre}),w=await h.createWritable();await w.write(blob);await w.close();return true}catch(e){if(e.name=='AbortError')return false}}
+const f=new File([blob],nombre,{type:'text/plain'});if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]});return true}catch(e){return false}}
+alert('Este teléfono no permite elegir carpeta. Actualiza Chrome.');return false}
 function excel(){const cel=x=>'"'+String(x??'').replace(/"/g,'""')+'"',num2=x=>typeof x=='number'?String(x).replace('.',','):x;
 const filas=[['Fecha','Movimiento','Detalle','Cliente','Valor','Id'],...H.map(m=>[m.fecha,m.t+(m.tipo?' '+m.tipo:''),m.det,m.cliente,num2(m.valor),m.id])];
-bajar('movimientos_'+sello()+'.csv',new Blob(['\ufeff'+filas.map(f=>f.map(cel).join(';')).join('\r\n')],{type:'text/csv'}))}
+return guardarArchivo('movimientos_'+sello()+'.csv',new Blob(['\ufeff'+filas.map(f=>f.map(cel).join(';')).join('\r\n')],{type:'text/csv'}))}
 function inventario(modo){const c=num(iq.value),p=act;if(!(c>=0)||(modo=='ingresar'&&!c))return alert('Cantidad no válida');
 const delta=modo=='contar'?r3(c-p.stock):c;D.mov.push({id:id(),t:'ajuste',fecha:ahora(),producto:p.id,delta,caducidad:cad.value});p.stock=r3(p.stock+delta);guarda();estado();dlg.close();alert(p.nombre+': ahora hay '+p.stock)}
 function crear(){const nom=nn.value.trim().toUpperCase(),pr=num(np.value),c=num(nc.value||'0'),k=num(nk.value);
@@ -79,14 +83,22 @@ try{const j=JSON.parse(await e.files[0].text());if(!j.productos)throw 0;D={...j,
 async function enviar(){if(!D.mov.length)return alert('No hay movimientos');const nombre='movimientos_telefono_'+sello()+'.json',f=new File([JSON.stringify(D.mov)],nombre,{type:'text/plain'});
 if(navigator.canShare&&navigator.canShare({files:[f]}))try{await navigator.share({files:[f]});return}catch(x){}
 bajar(nombre,f)}
-function borrar(){if(!D.mov.length||!confirm('¿Seguro que la PC ya los importó? Antes se guardará una copia en Descargas.'))return;
-excel();bajar('movimientos_telefono_'+sello()+'.json',new Blob([JSON.stringify(D.mov)]));D.mov=[];guarda();estado()}
+async function borrar(){if(!D.mov.length)return alert('No hay movimientos');alert('Primero elige dónde guardar una copia.');document.getElementById('seguir').showModal()}
+async function guardarYBorrar(){seguir.close();if(!await guardarArchivo('movimientos_telefono_'+sello()+'.json',new Blob([JSON.stringify(D.mov)])))return alert('No se guardó la copia: no se borró nada');
+if(!confirm('¿La PC ya los importó? Se borrarán del teléfono.'))return;D.mov=[];guarda();estado()}
 let reloj=null,ultimo='',visto=0;
 let audio;
 function pitar(){audio=audio||new AudioContext();audio.resume();const o=audio.createOscillator();o.frequency.value=1800;o.connect(audio.destination);o.start();o.stop(audio.currentTime+.15)}
+let rn=null;
+function pararNuevo(){clearInterval(rn);rn=null;if(nvv.srcObject){nvv.srcObject.getTracks().forEach(k=>k.stop());nvv.srcObject=null}nvv.hidden=true}
+function nuevo(codigo=''){for(const e of[nn,nb,np,nc,nk,nd])e.value='';nb.value=codigo;nv.onclose=pararNuevo;nv.showModal()}
+async function leerNuevo(){pitar();if(!('BarcodeDetector'in window))return alert('Usa Chrome actualizado');if(reloj)await camara();pararNuevo();
+nvv.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});nvv.hidden=false;await nvv.play();const d=new BarcodeDetector();
+rn=setInterval(async()=>{const r=await d.detect(nvv);if(!r.length||!rn)return;const x=r[0].rawValue;pararNuevo();pitar();navigator.vibrate(120);
+if(D.productos.some(p=>p.barras==x||p.codigo==x))return alert(x+': ese producto ya existe');nb.value=x},300)}
 async function camara(){if(reloj){clearInterval(reloj);reloj=null;v.srcObject.getTracks().forEach(k=>k.stop());v.hidden=true;bc.textContent='📷 Escanear';return}
 pitar();if(!('BarcodeDetector'in window))return alert('Usa Chrome actualizado');v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});v.hidden=false;await v.play();bc.textContent='⏹ Apagar cámara';
 const d=new BarcodeDetector();reloj=setInterval(async()=>{if(dlg.open)return;const r=await d.detect(v);if(!r.length)return;const x=r[0].rawValue,t=Date.now(),nuevo=x!==ultimo||t-visto>1500;ultimo=x;visto=t;if(!nuevo)return;
-pitar();navigator.vibrate(120);const p=D.productos.find(p=>p.barras==x||p.codigo==x);p?elegir(p):alert(x+': no registrado')},300)}
+pitar();navigator.vibrate(120);const p=D.productos.find(p=>p.barras==x||p.codigo==x);p?elegir(p):confirm(x+': no registrado. ¿Crear producto nuevo?')&&nuevo(x)},300)}
 estado();pintar();
 </script>
