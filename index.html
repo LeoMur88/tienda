@@ -4,7 +4,7 @@
 .c{background:#fff;margin:8px;padding:12px;border-radius:14px}input,select,button{font-size:17px;padding:11px;border-radius:10px;border:1px solid #ccd;margin:3px 0;width:100%}
 button{background:#2f55d4;color:#fff;border:0;font-weight:600}.f{padding:11px 2px;border-bottom:1px solid #eee}video{width:100%}</style>
 <header><b>🏪 MI TIENDA · sin PC</b><div id=info></div></header>
-<div class=c><input id=bus placeholder="🔍 Producto o código" oninput=buscar()><div id=res></div><button id=bc onclick=camara()>📷 Escanear</button><video id=v playsinline muted hidden style="max-height:200px;object-fit:cover"></video></div>
+<div class=c><div style="display:flex;gap:6px"><button id=bv onclick=cambiarModo(false)>🛒 Vender</button><button id=bi onclick=cambiarModo(true) style="background:#667">📦 Inventario</button></div><input id=bus placeholder="🔍 Producto o código" oninput=buscar()><div id=res></div><button id=bc onclick=camara()>📷 Escanear</button><video id=v playsinline muted hidden style="max-height:200px;object-fit:cover"></video></div>
 <div class=c><b>Carrito</b><div id=car></div><h2 id=tot></h2>
 <select id=tipo><option value=CONTADO>Efectivo</option><option value=TRANSFERENCIA>Transferencia</option><option value=CREDITO>Fío</option></select>
 <input id=cli list=nombres placeholder="Cliente (fío o abono)"><datalist id=nombres></datalist>
@@ -17,9 +17,9 @@ button{background:#2f55d4;color:#fff;border:0;font-weight:600}.f{padding:11px 2p
 <select id=modo onchange="q.value=this.value=='v'?'':'1'"><option value=c>Por cantidad (unidades o libras)</option><option value=v>Por valor en dinero ($)</option><option value=p>Por paquete</option></select>
 <input id=q inputmode=decimal><button onclick=aceptar() style="background:#10926a">Agregar al carrito</button>
 <select id=pm hidden><option>Maduro</option><option>Golpeado</option><option>Se cayó</option><option>Caducado</option><option>Otro</option></select>
-<button onclick=perdida() style="background:#c92a2a">Registrar como dañado</button><hr><b>Inventario (Kardex)</b><input id=iq inputmode=decimal placeholder="Cantidad">Caducidad (opcional)<input id=cad type=date>
-<button onclick="inventario('contar')">Contar (lo que hay)</button><button onclick="inventario('ingresar')">Ingresar (suma)</button>
-<button onclick=dlg.close() style="background:#667">Cancelar</button></dialog>
+<button onclick=perdida() style="background:#c92a2a">Registrar como dañado</button><button onclick=dlg.close() style="background:#667">Cancelar</button></dialog>
+<dialog id=dinv style="width:92%;border:0;border-radius:16px"><b id=vn></b><p id=vd></p><input id=iq inputmode=decimal placeholder="Cantidad">Caducidad (opcional)<input id=cad type=date>
+<button onclick="inventario('ingresar')" style="background:#10926a">➕ Ingresar (suma al stock)</button><button onclick="inventario('contar')">Contar (reemplaza el stock)</button><button onclick=dinv.close() style="background:#667">Cancelar</button></dialog>
 <dialog id=pago style="width:92%;border:0;border-radius:16px"><h3 id=pt></h3><div id=ef><input id=rec inputmode=decimal placeholder="Dinero recibido (vacío = exacto)" oninput=vuelto()><h2 id=cam></h2></div>
 <div id=tr><input id=ref placeholder="N.º de transferencia">Foto del comprobante<input id=foto type=file accept=image/* capture=environment></div>
 <button onclick=confirmar() style="background:#10926a">✔ Confirmar</button><button onclick=pago.close() style="background:#667">Cancelar</button></dialog>
@@ -43,7 +43,9 @@ function fila(t,fn){const e=document.createElement('div');e.className='f';e.text
 function buscar(){res.textContent='';const t=bus.value.trim().toUpperCase();if(t.length<2)return;
 D.productos.filter(p=>(p.nombre+' '+p.codigo+' '+p.barras).toUpperCase().includes(t)).slice(0,6).forEach(p=>res.append(fila(p.nombre+' · '+din(p.precio)+' · hay '+p.stock,()=>elegir(p))))}
 let act=null;
-function elegir(p){act=p;res.textContent='';bus.value='';dn.textContent=p.nombre;dd.textContent='Precio '+din(p.precio)+' · En stock '+p.stock;
+let enInv=false;
+function cambiarModo(x){enInv=x;bv.style.background=x?'#667':'#2f55d4';bi.style.background=x?'#2f55d4':'#667';bus.value='';res.textContent=''}
+function elegir(p){act=p;res.textContent='';bus.value='';if(enInv){vn.textContent=p.nombre;vd.textContent='Stock actual: '+p.stock+' · Precio '+din(p.precio);iq.value=cad.value='';dinv.showModal();return}dn.textContent=p.nombre;dd.textContent='Precio '+din(p.precio)+' · En stock '+p.stock;
 q.value='1';modo.value='c';iq.value=cad.value='';modo.options[2].hidden=!(p.un>1&&p.pp>0);if(!modo.options[2].hidden)dd.textContent+=' · Paquete de '+p.un+': '+din(p.pp)+' — elige cómo se vende';pm.hidden=true;dlg.showModal()}
 function aceptar(){const p=act,n=num(q.value),valor=modo.value=='v';if(!(n>0)||!p.precio)return alert('Valor no válido');
 const paq=modo.value=='p',cant=paq?n*p.un:valor?Math.round(n/p.precio*1000)/1000:n,ya=car.filter(i=>i.p===p).reduce((s,i)=>s+i.cant,0);if(cant+ya>p.stock)return alert('Solo hay '+p.stock);
@@ -70,7 +72,7 @@ function excel(){const cel=x=>'"'+String(x??'').replace(/"/g,'""')+'"',num2=x=>t
 const filas=[['Fecha','Movimiento','Detalle','Cliente','Valor','Id'],...H.map(m=>[m.fecha,m.t+(m.tipo?' '+m.tipo:''),m.det,m.cliente,num2(m.valor),m.id])];
 return guardarArchivo('movimientos_'+sello()+'.csv',new Blob(['\ufeff'+filas.map(f=>f.map(cel).join(';')).join('\r\n')],{type:'text/csv'}))}
 function inventario(modo){const c=num(iq.value),p=act;if(!(c>=0)||(modo=='ingresar'&&!c))return alert('Cantidad no válida');
-const delta=modo=='contar'?r3(c-p.stock):c;D.mov.push({id:id(),t:'ajuste',fecha:ahora(),producto:p.id,delta,caducidad:cad.value});p.stock=r3(p.stock+delta);guarda();estado();dlg.close();alert(p.nombre+': ahora hay '+p.stock)}
+const delta=modo=='contar'?r3(c-p.stock):c;D.mov.push({id:id(),t:'ajuste',fecha:ahora(),producto:p.id,delta,caducidad:cad.value});p.stock=r3(p.stock+delta);guarda();estado();dinv.close();alert(p.nombre+': ahora hay '+p.stock)}
 function crear(){const nom=nn.value.trim().toUpperCase(),pr=num(np.value),c=num(nc.value||'0'),k=num(nk.value);
 if(!nom||!(pr>0)||!(k>=0)||!(c>=0))return alert('Completa nombre, precio y cantidad');if(D.productos.some(p=>p.nombre==nom))return alert('Ese producto ya existe');
 const pid=id();D.productos.push({id:pid,codigo:'',barras:nb.value.trim(),nombre:nom,precio:pr,stock:k});
@@ -80,9 +82,8 @@ const m=num(prompt(c+' debe '+din(debe)+'\nMonto (efectivo)',debe.toFixed(2))||'
 D.deudas[c]=r2(debe-m);D.mov.push({id:id(),t:'abono',fecha:ahora(),cliente:c,monto:m});guarda();estado();alert('Abono guardado. Debe '+din(D.deudas[c]))}
 async function cargar(e){if(D.mov.length){alert('Primero envía e importa los movimientos pendientes');e.value='';return}
 try{const j=JSON.parse(await e.files[0].text());if(!j.productos)throw 0;D={...j,mov:[]};car=[];guarda();pintar();estado();alert('Productos cargados')}catch(x){alert('Archivo no válido')}e.value=''}
-async function enviar(){if(!D.mov.length)return alert('No hay movimientos');const nombre='movimientos_telefono_'+sello()+'.json',f=new File([JSON.stringify(D.mov)],nombre,{type:'text/plain'});
-if(navigator.canShare&&navigator.canShare({files:[f]}))try{await navigator.share({files:[f]});return}catch(x){}
-bajar(nombre,f)}
+async function enviar(){if(!D.mov.length)return alert('No hay movimientos');
+if(await guardarArchivo('movimientos_telefono_'+sello()+'.json',new Blob([JSON.stringify(D.mov)])))alert('Archivo guardado. Impórtalo en la PC.')}
 async function borrar(){if(!D.mov.length)return alert('No hay movimientos');alert('Primero elige dónde guardar una copia.');document.getElementById('seguir').showModal()}
 async function guardarYBorrar(){seguir.close();if(!await guardarArchivo('movimientos_telefono_'+sello()+'.json',new Blob([JSON.stringify(D.mov)])))return alert('No se guardó la copia: no se borró nada');
 if(!confirm('¿La PC ya los importó? Se borrarán del teléfono.'))return;D.mov=[];guarda();estado()}
